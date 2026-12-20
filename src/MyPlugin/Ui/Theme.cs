@@ -26,7 +26,14 @@ namespace MyPlugin
         public const string AccentHover = "AccentHoverBrush";
         public const string Selection = "SelectionBrush";
         public const string RowHover = "RowHoverBrush";
+        /// <summary>본체 글꼴(설정 창 일반 탭의 글꼴, 없으면 테마 글꼴). 플러그인 리소스에 이 키를 다시 정의하지 않는다(본체 설정이 가려짐).</summary>
         public const string AppFont = "AppFontFamily";
+
+        /// <summary>
+        /// 본체 기본 글자 크기(double, 계약 1.1 본체부터 늘 있음 — 사용자 값, 없으면 13). 이 키도 플러그인 리소스에 다시 정의하지 않는다.
+        /// 본체의 <c>AppFontSize</c>는 기본값일 때 없어지는 내부용이라 쓰지 않는다.
+        /// </summary>
+        public const string AppBaseFontSize = "AppBaseFontSize";
 
         /// <summary>SQL 편집기·결과 그리드용 고정폭 글꼴.</summary>
         public static readonly FontFamily Mono = new FontFamily("Cascadia Mono, Consolas, D2Coding, Courier New");
@@ -105,13 +112,19 @@ namespace MyPlugin
             return block;
         }
 
-        /// <summary>플러그인이 직접 만드는 창(대화상자)에 Folderss 창과 같은 배경·글자·글꼴을 준다.</summary>
+        /// <summary>
+        /// 플러그인이 직접 만드는 창(대화상자)에 Folderss 창과 같은 배경·글자·글꼴·기본 글자 크기를 준다.
+        /// 글꼴·크기는 리소스에 연결하므로 사용자가 설정 창 일반 탭에서 바꾸면 열린 창도 바로 따라간다.
+        /// </summary>
         public static void ApplyWindow(Window window)
         {
             window.SetResourceReference(Window.BackgroundProperty, WindowBackground);
             window.SetResourceReference(Window.ForegroundProperty, PrimaryText);
             window.SetResourceReference(Window.FontFamilyProperty, AppFont);
-            window.FontSize = 13;
+            if (Application.Current?.TryFindResource(AppBaseFontSize) is double)
+                window.SetResourceReference(Window.FontSizeProperty, AppBaseFontSize);
+            else
+                window.FontSize = HostEnvironmentValues.DefaultFontSize;   // 계약 1.0 본체·개발 호스트: 키 없음
         }
 
         /// <summary>

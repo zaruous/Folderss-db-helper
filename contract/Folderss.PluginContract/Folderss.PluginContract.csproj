@@ -15,7 +15,12 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <RootNamespace>Folderss.Plugins</RootNamespace>
     <AssemblyName>Folderss.PluginContract</AssemblyName>
-    <Version>1.0.0</Version>
+    <!--
+      원본과 같게: Version은 계약 부 버전(추가마다 오름), AssemblyVersion은 주 버전에 고정.
+      AssemblyVersion까지 올리면 이 사본으로 빌드한 플러그인이 구버전 Folderss(낮은 AssemblyVersion)에서 로드되지 않는다.
+    -->
+    <Version>1.1.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
   </PropertyGroup>
 
 </Project>

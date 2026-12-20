@@ -184,7 +184,7 @@ Folderss에서 `⋯ 메뉴 > 플러그인 > My Plugin`을 누르면 플러그인
 |---|---|
 | OS | Windows 10/11 (실행). 컴파일은 Linux·macOS에서도 됩니다 |
 | SDK | [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) |
-| Folderss | 플러그인 기능이 들어간 버전 (계약 1.0.0) |
+| Folderss | 플러그인 기능이 들어간 버전 (계약 1.0.0 이상. 이 사본은 1.1.0 — 1.0 본체에서도 로드되며 1.1 기능만 빠짐) |
 | IDE (선택) | Visual Studio 2022 또는 VS Code + C# Dev Kit |
 
 ---
@@ -256,7 +256,11 @@ Folderss 플러그인: bin/Release/net8.0-windows/win-x64/MyPlugin.zip
 │   └── MyPlugin/
 │       ├── MyPlugin.csproj      ← publish하면 zip까지 만든다 (PackPlugin 타깃)
 │       ├── plugin.json          ← 플러그인 정보
-│       └── MyPlugin.cs          ← 진입점 (IFolderssPlugin 구현)
+│       ├── MyPlugin.cs          ← 진입점 (IFolderssPlugin 구현)
+│       └── Ui/
+│           ├── Theme.cs                 ← 테마 키·창 꾸미기(ApplyWindow: 배경·글자·글꼴·기본 글자 크기)
+│           ├── HostEnvironment.cs       ← 본체 환경 창구(버전·테마·글꼴·설정 변경 알림)
+│           └── HostEnvironmentLogic.cs  ← 그 값 해석(순수 로직, 단위 테스트)
 └── contract/
     └── Folderss.PluginContract/ ← Folderss 계약(인터페이스) 사본. 컴파일용이며 zip에 넣지 않음
         ├── Folderss.PluginContract.csproj
@@ -301,14 +305,41 @@ var last = _manager.GetSetting("lastOrderNo");      // 없으면 null
 
 저장 위치는 `%LOCALAPPDATA%\Folderss\plugin-data\<id>\settings.json`입니다. 파일을 직접 쓰려면 `_manager.DataDirectory` 폴더를 쓰세요.
 
-### 본체 설정 읽기 (읽기 전용)
+### 본체 환경 읽기: `HostEnvironment` (읽기 전용)
+
+본체 설정·버전·테마·글꼴은 계약(`GetAppSettings`)을 직접 부르지 말고 `src/MyPlugin/Ui/HostEnvironment.cs`를 쓰세요.
+구버전 Folderss(계약 1.0)·개발 호스트·테스트 가짜 호스트에서 키가 없을 때의 기본값과 대비가 여기 한 곳에 있습니다. `MyPlugin.Initialize` 첫 줄에서 `HostEnvironment.Initialize(manager)`를 부릅니다(템플릿에 들어 있음).
 
 ```csharp
-string theme;
-_manager.GetAppSettings().TryGetValue("theme", out theme);   // "Black", "Light", ...
+var env = HostEnvironment.Current;
+env.ThemeName;            // "Black", "Nord", ...
+env.IsDarkTheme;          // 본체가 안 알려 주면 PanelBackground 밝기로 판단
+env.FontFamilyName;       // 지금 적용된 글꼴 이름(WPF 밖 — HTML·엑셀 등에 넘길 때)
+env.FontFamily;           // WPF 글꼴 개체(내려받는 글꼴 Folderss Sans도 본체 리소스에서)
+env.FontSize;             // 기본 글자 크기(사용자 값, 없으면 13)
+env.Scale(11.5);          // 13 기준 디자인 크기를 지금 기본 크기에 맞춤
+env.HostVersion;          // Folderss 버전(모르면 null)
+env.ContractVersion;      // 본체 계약 버전(키가 없으면 1.0.0)
+
+// 나중에 본체가 더하는 값: 키가 있는지 확인하고, 없으면 기본값으로 동작
+if (env.Supports("some.newKey")) { ... }
+var tab = env.GetInt("editor.tabSize", 4);
+
+// 본체 설정이 바뀌면(테마 변경·설정 창 저장, 계약 1.1 본체) 다시 그리기 — 화면이 붙어 있는 동안만 구독
+env.WatchWhileLoaded(view, () => Redraw());
 ```
 
-키 목록: `theme`, `git.*`, `diff.*`, `console.*`. 전체 목록은 `contract/Folderss.PluginContract/PluginContracts.cs`의 `GetAppSettings` 주석에 있습니다. 다른 플러그인의 설정은 들어 있지 않습니다.
+| `GetAppSettings` 키 | 뜻 | 계약 |
+|---|---|---|
+| `theme` | 테마 이름 | 1.0 |
+| `git.*`, `diff.*`, `console.*` | Git·비교·콘솔 설정 | 1.0 |
+| `host.version`, `host.contractVersion` | Folderss 버전, 본체 계약 버전 | 1.1 |
+| `font.family`, `font.familyIsCustom` | 적용된 글꼴 이름, 사용자가 골랐는지 | 1.1 |
+| `font.size`, `font.sizeIsCustom` | 적용된 기본 글자 크기(`.` 소수점), 사용자가 정했는지 | 1.1 |
+| `theme.isDark` | 어두운 테마인지 | 1.1 |
+
+전체 목록은 `contract/Folderss.PluginContract/PluginContracts.cs`의 `GetAppSettings` 주석에 있습니다. 다른 플러그인의 설정은 들어 있지 않습니다.
+본체가 새 키를 더하면 `Ui/HostEnvironmentLogic.cs`에 상수·속성과 **키가 없을 때의 기본값**을 더하고 `HostEnvironmentLogicTests`에 계약 1.0 본체(키 없음) 경우를 넣으세요.
 
 ### 폴더 패널 넣기
 
@@ -389,8 +420,19 @@ grid.SetResourceReference(Control.ForegroundProperty, "PrimaryText");
 | 테두리·강조·선택 | `BorderBrush`, `AccentBrush`, `AccentHoverBrush`, `SelectionBrush`, `RowHoverBrush` |
 | 마우스 상태 | `ControlHoverBrush`, `ControlPressedBrush` |
 | 글꼴 | `AppFontFamily` |
+| 기본 글자 크기 | `AppBaseFontSize` (double, 계약 1.1 본체부터) |
 
 `DataGrid`는 Folderss 테마에 스타일이 없어서, 연결하지 않으면 어두운 테마에서도 흰 배경으로 나옵니다.
+
+### 글꼴·글자 크기 (꼭 지킬 것)
+
+사용자는 Folderss 설정 창 `일반` 탭에서 프로그램 글꼴과 기본 글자 크기를 바꿀 수 있습니다. 플러그인 화면도 함께 바뀌게 하려면:
+
+1. **글꼴 이름을 직접 쓰지 마세요.** 직접 만드는 창은 `Theme.ApplyWindow(window)`(글꼴·크기를 리소스에 연결), XAML은 `{DynamicResource AppFontFamily}`.
+2. **창에 `FontSize = 13`을 직접 넣지 마세요.** 그 창은 사용자 크기를 따르지 않습니다. `Theme.ApplyWindow`가 `AppBaseFontSize`에 연결하고, 키가 없는 구버전 본체면 13을 넣습니다.
+3. **`AppFontFamily`·`AppBaseFontSize`를 플러그인 리소스(`UserControl.Resources` 등)에 다시 정의하지 마세요.** 가까운 리소스가 먼저 쓰여 본체 설정이 가려집니다. 개발 호스트·테스트의 테마 사본(`tools/`, `tests/*/Themes`)은 Folderss 안에서는 불러오지 않으므로 괜찮습니다.
+4. 고정해도 되는 것: 고정폭 글꼴(`Theme.Mono` — SQL·결과 그리드), 아이콘 글꼴, 원·버튼 안 아이콘 글자, 작은 보조 글자(11~11.5).
+5. WPF 밖(HTML·CSS, 엑셀 내보내기, 외부 프로그램 인수)에 글꼴이 필요하면 `HostEnvironment.Current.FontFamilyName`·`FontSize`를 쓰고 `WatchWhileLoaded`로 바뀔 때 다시 만드세요.
 
 ---
 
@@ -435,8 +477,11 @@ UI 스레드에서 난 예외와 `Initialize`/`CreateView`의 예외는 Folderss
 
 - **컴파일용**입니다. 실행할 때는 Folderss에 들어 있는 같은 이름의 DLL이 쓰이므로 zip에 넣지 않습니다(`Private="false"`).
 - 어셈블리 이름(`Folderss.PluginContract`), 네임스페이스(`Folderss.Plugins`), 형식 이름은 **절대 바꾸지 마세요.** 바꾸면 Folderss가 플러그인을 인식하지 못합니다.
-- **Folderss가 계약을 갱신하면** 이 파일을 원본으로 교체하고 `.csproj`의 `<Version>`도 맞추세요.
-  - 사본이 사용자의 Folderss보다 **새 버전**이면, 새 기능을 쓰는 플러그인은 구버전 Folderss에서 로드되지 않거나 `MissingMethodException`이 납니다.
+- **Folderss가 계약을 갱신하면** 이 파일을 원본으로 교체하고 `.csproj`의 `<Version>`도 맞추세요. `<AssemblyVersion>`은 원본처럼 주 버전(`1.0.0.0`)에 그대로 둡니다.
+  - 같은 주 버전 안에서는 사본이 사용자의 Folderss보다 새 버전(예: 사본 1.1, 본체 1.0)이어도 플러그인은 **로드됩니다.**
+    다만 새 멤버·형식을 바로 부르면 `MissingMethodException`·`TypeLoadException`이 나므로, 새 기능은 `HostEnvironment`처럼 **있는지 확인한 뒤** 쓰세요
+    (새 키는 `Supports`/`TryGetValue`, 새 형식은 `[MethodImpl(NoInlining)]` 메서드에 가두고 `TypeLoadException`을 잡기).
+  - 사본의 **주 버전**이 본체보다 높으면 Folderss가 설치를 거부합니다(깨지는 변경).
   - 사본이 **구버전**이면 문제없습니다. 새 기능만 못 쓸 뿐입니다.
 
 사본 대신 설치된 Folderss의 DLL을 직접 참조해도 됩니다. `MyPlugin.csproj`의 `ProjectReference`를 아래로 바꾸세요(경로는 설치 위치에 맞게).

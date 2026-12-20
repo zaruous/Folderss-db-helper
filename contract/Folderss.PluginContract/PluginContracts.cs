@@ -42,10 +42,15 @@ namespace Folderss.Plugins
 
         /// <summary>
         /// 본체(Folderss) 설정의 읽기 전용 복사본. 호출할 때마다 저장된 값을 새로 읽는다. 다른 플러그인의 설정은 들어 있지 않다.
-        /// 키: theme, git.executablePath, git.baseFolderMode, git.pullMode, git.scanDepth, git.excludedFolders(줄바꿈 구분),
+        /// 키(계약 1.0): theme, git.executablePath, git.baseFolderMode, git.pullMode, git.scanDepth, git.excludedFolders(줄바꿈 구분),
         /// git.logLimit, git.logAllBranches, diff.ignoreWhitespace, diff.fallbackEncoding, diff.viewMode, diff.toolMode,
         /// diff.toolPath, diff.toolArguments, console.preferredProfileKey, console.fontSize.
+        /// 키(계약 1.1~): host.version(본체 버전), host.contractVersion(본체가 가진 계약 버전),
+        /// font.family(실제로 적용된 글꼴 이름), font.familyIsCustom, font.size(실제로 적용된 기본 글자 크기, 숫자는 "."), font.sizeIsCustom,
+        /// theme.isDark(패널 바탕 밝기 기준).
         /// 값은 문자열이며 bool은 "true"/"false", 선택 값은 이름(예: "FastForwardOnly")이다.
+        /// 키는 버전이 오르며 늘어날 수 있다 — 없는 키는 본체가 그 기능을 모르는 것으로 보고 기본값으로 동작한다.
+        /// WPF 화면은 이 값을 복사하지 말고 리소스 키(AppFontFamily, AppBaseFontSize)에 DynamicResource로 연결한다.
         /// </summary>
         IReadOnlyDictionary<string, string> GetAppSettings();
 
@@ -54,6 +59,21 @@ namespace Folderss.Plugins
 
         /// <summary>설정 창에 탭을 추가한다. <see cref="IFolderssPlugin.Initialize"/>에서 호출한다.</summary>
         void AddSettingsPage(IPluginSettingsPage page);
+    }
+
+    /// <summary>
+    /// 본체 설정이 바뀔 때 알림(계약 1.1~). 본체의 <see cref="IPluginManager"/> 구현이 함께 구현한다.
+    /// <see cref="IPluginManager"/>에 넣지 않은 것은 그 인터페이스를 직접 구현하는 테스트용 가짜 호스트를 깨지 않기 위해서다.
+    /// 플러그인은 <c>manager as IHostSettingsEvents</c>로 꺼내 쓰고, null이면(테스트 가짜 호스트) 알림 없이 동작한다.
+    /// 구버전 본체에는 이 형식 자체가 없으므로, 이 형식을 쓰는 코드는 한 메서드에 모으고 <see cref="TypeLoadException"/>을 잡는다.
+    /// </summary>
+    public interface IHostSettingsEvents
+    {
+        /// <summary>
+        /// 테마를 바꾸거나 설정 창에서 저장한 뒤 UI 스레드에서 한 번 발생한다. 무엇이 바뀌었는지는
+        /// <see cref="IPluginManager.GetAppSettings"/>를 다시 읽어 비교한다. 처리기에서 난 예외는 본체가 기록하고 넘어간다.
+        /// </summary>
+        event EventHandler AppSettingsChanged;
     }
 
     /// <summary>플러그인 팝업에 넣을 수 있는 폴더 패널.</summary>

@@ -1,1 +1,4 @@
 - 화면 컨트롤을 추가·변경하면 `docs/controls/<id>.yml`(형식은 `docs/controls/index.yml`)을 함께 갱신하고 `python3 scripts/check_controls_docs.py`로 검사한다.
+- 본체(Folderss) 환경 — 버전·테마·글꼴·본체 설정 — 은 `Ui/HostEnvironment.Current`로 읽는다. `IPluginManager.GetAppSettings()`·`IHostSettingsEvents`를 직접 부르지 않는다(구버전 본체·개발 호스트 대비가 거기 있음). 새 키는 `Ui/HostEnvironmentLogic.cs`에 키가 없을 때의 기본값과 함께 더하고 `HostEnvironmentLogicTests`에 계약 1.0(키 없음) 경우를 넣는다.
+- 글꼴·글자 크기: 창은 `Theme.ApplyWindow`(AppFontFamily·AppBaseFontSize 리소스 연결)를 쓰고, 창에 `FontSize = 13`이나 글꼴 이름을 직접 넣지 않는다. `AppFontFamily`·`AppBaseFontSize`를 플러그인 리소스에 다시 정의하지 않는다(본체 설정이 가려짐). 고정폭(`Theme.Mono`)·아이콘 글자·작은 보조 글자(11~11.5)만 고정 허용.
+- `contract/` 사본은 Folderss 원본으로 교체만 한다. csproj `<Version>`은 원본에 맞추고 `<AssemblyVersion>`은 주 버전(`1.0.0.0`)에 둔다.

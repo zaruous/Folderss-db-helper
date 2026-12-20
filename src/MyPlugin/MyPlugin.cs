@@ -15,6 +15,8 @@ namespace MyPlugin
         public void Initialize(IPluginManager manager)
         {
             _manager = manager;
+            // 본체 환경(버전·테마·글꼴)과 설정 변경 알림. 플러그인 코드는 계약 대신 HostEnvironment.Current를 쓴다.
+            HostEnvironment.Initialize(manager);
 
             manager.AddSettingsPage(new ConnectionSettingsPage(manager));
             manager.AddSettingsPage(new MonitorSettingsPage(manager));
