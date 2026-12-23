@@ -43,6 +43,7 @@ namespace MyPlugin
         readonly ObservableCollection<ConstraintRow> constraints = new ObservableCollection<ConstraintRow>();
         readonly IList[] lists;
         readonly DataGrid[] grids = new DataGrid[3];
+        readonly TextBox[] searches = new TextBox[3];
         readonly TextBlock[] counts = new TextBlock[3];
         readonly TextBlock[] badges = new TextBlock[3];
         readonly TabControl tabs;
@@ -110,6 +111,23 @@ namespace MyPlugin
             errors.Clear();
             foreach (var row in SchemaPlan.Load(info, ddl).All) Attach(row);
             loading = false;
+            for (int section = 0; section < 3; section++) ApplySearch(section); // 저장 뒤 다시 읽은 행에도 검색을 유지한다
+        }
+
+        /// <summary>
+        /// 검색어와 맞는 행만 보인다. 맞는 행은 이때 정해 둔다 — 값을 고치는 도중 검색어와 안 맞게 되어도 행이 사라지지 않게.
+        /// 저장·검증은 표가 아니라 목록(lists)을 쓰므로 가려진 행의 변경도 그대로 포함된다.
+        /// </summary>
+        void ApplySearch(int section)
+        {
+            CommitEdits(); // 편집 중에는 표를 거를 수 없다
+            var term = searches[section].Text;
+            if (string.IsNullOrWhiteSpace(term)) grids[section].Items.Filter = null;
+            else
+            {
+                var shown = new HashSet<object>(lists[section].Cast<SchemaRow>().Where(r => r.Matches(term)));
+                grids[section].Items.Filter = shown.Contains;
+            }
             Refresh();
         }
 
@@ -248,6 +266,7 @@ namespace MyPlugin
         {
             var grid = grids[row.Section];
             tabs.SelectedIndex = row.Section;
+            if (!grid.Items.Contains(row)) searches[row.Section].Clear(); // 검색에 가려진 행(새 행·오류 행)이면 검색을 지워 보인다
             grid.SelectedItem = row;
             // 스크롤은 표가 배치된 뒤에 한다: 처음 보이는 탭에서 미리 하면 열 폭이 0 기준으로 계산되어 모두 최소 폭이 된다.
             var column = grid.Columns.FirstOrDefault(c => c.SortMemberPath == field) ?? grid.Columns.FirstOrDefault(c => c.SortMemberPath == nameof(SchemaRow.Name));
@@ -269,7 +288,8 @@ namespace MyPlugin
             for (int section = 0; section < 3; section++)
             {
                 var rows = lists[section].Cast<SchemaRow>().ToArray();
-                counts[section].Text = rows.Length.ToString(CultureInfo.InvariantCulture);
+                var total = rows.Length.ToString(CultureInfo.InvariantCulture);
+                counts[section].Text = grids[section].Items.Filter == null ? total : grids[section].Items.Count.ToString(CultureInfo.InvariantCulture) + " / " + total;
                 var changed = rows.Count(r => r.Dirty);
                 var failed = rows.Count(r => r.HasErrors);
                 badges[section].Text = failed > 0 ? "⚠ " + failed.ToString(CultureInfo.InvariantCulture) : changed > 0 ? "● " + changed.ToString(CultureInfo.InvariantCulture) : "";
@@ -304,6 +324,9 @@ namespace MyPlugin
             var grid = NewGrid(section);
             grids[section] = grid;
             var content = new DockPanel();
+            var search = SearchBox(section);
+            DockPanel.SetDock(search, Dock.Top);
+            content.Children.Add(search);
             if (editable)
             {
                 var add = new Button
@@ -325,6 +348,29 @@ namespace MyPlugin
             }
             content.Children.Add(grid);
             return new TabItem { Header = header, Content = content, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        }
+
+        /// <summary>표 위 검색 상자. Esc는 검색어가 있으면 지우기만 한다(창을 닫지 않는다).</summary>
+        FrameworkElement SearchBox(int section)
+        {
+            var search = new TextBox { Padding = new Thickness(4, 2, 4, 2), VerticalContentAlignment = VerticalAlignment.Center };
+            searches[section] = search;
+            AutomationProperties.SetAutomationId(search, "schema-search-" + section);
+            AutomationProperties.SetName(search, Titles[section] + " 검색");
+            var hint = Theme.Secondary("🔍 " + Titles[section] + " 검색 (" + (section == 0 ? "이름·자료형·기본값·주석" : section == 1 ? "이름·컬럼" : "이름·컬럼·참조·조건") + ")");
+            hint.IsHitTestVisible = false; hint.Margin = new Thickness(8, 0, 0, 0); hint.VerticalAlignment = VerticalAlignment.Center;
+            search.TextChanged += (s, e) =>
+            {
+                hint.Visibility = search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+                ApplySearch(section);
+            };
+            search.PreviewKeyDown += (s, e) =>
+            {
+                if (e.Key == Key.Escape && search.Text.Length > 0) { e.Handled = true; search.Clear(); }
+            };
+            var host = new Grid { Margin = new Thickness(6) };
+            host.Children.Add(search); host.Children.Add(hint);
+            return host;
         }
 
         DataGrid NewGrid(int section)

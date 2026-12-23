@@ -47,6 +47,21 @@ namespace MyPlugin.Tests
         }
 
         [Fact]
+        public void SearchMatchesVisibleTextCellsOnly()
+        {
+            var column = new ColumnRow(false, "CUST_ID", "NUMBER", defaultValue: "seq.nextval", comment: "고객 번호");
+            foreach (var term in new[] { null, "", "  ", "cust", " _id ", "number", "NEXTVAL", "고객" }) Assert.True(column.Matches(term), term);
+            Assert.False(column.Matches("ORDER"));
+            Assert.False(column.Matches("Y")); // Nullable 내부 코드
+
+            Assert.True(new IndexRow(false, "IX_T", true, "\"CUST_ID\"").Matches("cust_id"));
+            Assert.False(new IndexRow(false, "IX_T", true, "\"A\"").Matches("UNIQUE"));
+            Assert.True(new ConstraintRow(false, "FK_T", "R", "A", "O.CUSTOMER (ID)").Matches("customer"));
+            Assert.True(new ConstraintRow(false, "CK_T", "C", condition: "AMT > 0").Matches("amt"));
+            Assert.False(new ConstraintRow(false, "CK_T", "C", condition: "AMT > 0").Matches("ENABLED"));
+        }
+
+        [Fact]
         public void EditingDoesNotValidateUntilSave()
         {
             var row = new ColumnRow(true);
