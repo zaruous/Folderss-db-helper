@@ -76,6 +76,15 @@ namespace MyPlugin
         /// <summary>DB에 있는 이름(새 행이면 지금 이름).</summary>
         public string OriginalName => original == null ? Name : Original(nameof(Name));
 
+        /// <summary>화면에 글자 그대로 보이지 않는 내부 코드 칸 — 검색에서 뺀다.</summary>
+        static readonly string[] CodeCells = { nameof(ColumnRow.Nullable), nameof(IndexRow.Uniqueness), nameof(ConstraintRow.Type), nameof(ConstraintRow.Status) };
+        /// <summary>검색어가 글자 칸(이름·자료형·기본값·주석·컬럼·참조·조건) 중 하나에 들어 있는지(대소문자 무시). 빈 검색어는 모두 맞음.</summary>
+        public bool Matches(string term)
+        {
+            term = (term ?? "").Trim();
+            return term.Length == 0 || values.Any(cell => !CodeCells.Contains(cell.Key) && cell.Value != null && cell.Value.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0);
+        }
+
         protected string Get(string key) => values.TryGetValue(key, out var value) ? value : "";
         protected void Set(string key, string value)
         {

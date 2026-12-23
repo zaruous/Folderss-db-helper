@@ -111,6 +111,56 @@ namespace MyPlugin.UiTests
                     Assert.Equal(2, columns.Items.Count);
                 });
 
+                // 3-1) 표 위 검색: 맞는 행만 보이고, 가려진 행은 선택에서도 빠지며(Delete가 닿지 않게), 변경 수는 그대로다.
+                ui.Run(() =>
+                {
+                    var search = ById<TextBox>(window, "schema-search-0");
+                    var title = window.Title;
+                    columns.SelectAll();
+                    search.Text = "second";
+                    var second = Assert.Single(columns.Items.Cast<object>());
+                    Assert.Equal("SECOND_ID", Get(second, "Name"));
+                    Assert.Same(second, Assert.Single(columns.SelectedItems.Cast<object>()));
+                    Assert.Contains(Ui.FindAll<TextBlock>(window), t => t.Text == "1 / 2");
+                    Assert.Contains(Ui.FindAll<Button>(window), b => (b.Content as string) == "저장 (2)");
+                    Assert.Equal(title, window.Title);
+                    window.UpdateLayout();
+                    Ui.Snap(window, HeadlessEnvironment.WorkFolder, "schema-editor-search");
+
+                    // 칸 편집 중에 검색어를 바꿔도 된다. 고쳐서 안 맞게 된 행은 검색어를 바꾸기 전까지 남는다.
+                    columns.CurrentCell = new DataGridCellInfo(second, columns.Columns.First(c => c.SortMemberPath == "Name"));
+                    Assert.True(columns.BeginEdit());
+                    Ui.Find<TextBox>(columns).Text = "RENAMED";
+                    columns.CommitEdit(DataGridEditingUnit.Cell, true); columns.CommitEdit(DataGridEditingUnit.Row, true);
+                    Assert.Same(second, Assert.Single(columns.Items.Cast<object>()));
+                    Assert.True(columns.BeginEdit());
+                    Ui.Find<TextBox>(columns).Text = "SECOND_ID";
+                    search.Text = "first";
+                    Assert.Equal("SECOND_ID", Get(second, "Name"));
+                    Assert.Equal("FIRST_ID", Get(Assert.Single(columns.Items.Cast<object>()), "Name"));
+
+                    // Esc는 검색만 지우고 창은 그대로다.
+                    KeyPress(search, Key.Escape);
+                    Assert.Equal("", search.Text);
+                    Assert.True(window.IsVisible);
+                    Assert.Equal(2, columns.Items.Count);
+
+                    // 검색 중에 행을 넣으면 검색을 지워 새 행을 보인다.
+                    search.Text = "first";
+                    Click(ById<Button>(window, "schema-add-0"));
+                    Assert.Equal("", search.Text);
+                    Assert.Equal(3, columns.Items.Count);
+                });
+                await ui.WaitUntil(() => Ui.Find<TextBox>(columns) != null, TimeSpan.FromSeconds(10), "검색 중 추가한 행 편집");
+                ui.Run(() =>
+                {
+                    columns.CommitEdit(DataGridEditingUnit.Cell, true); columns.CommitEdit(DataGridEditingUnit.Row, true);
+                    columns.UnselectAll();
+                    columns.SelectedItem = columns.Items[2];
+                    Menu(columns, "선택 행 되돌리기");
+                    Assert.Equal(2, columns.Items.Count);
+                });
+
                 // 4) 두 컬럼을 골라 우클릭 메뉴로 기본 키 → 제약 조건 탭에 복합 키 행.
                 DataGrid keys = null;
                 ui.Run(() =>
